@@ -1,0 +1,10 @@
+# Frontend Kit rules
+
+- Inspect existing tokens before adding a token. Prefer semantic role names to appearance names.
+- Keep raw color literals inside `src/styles/foundation/tokens/` or `src/styles/themes/`.
+- Consume the public foundation Sass API; do not deep-import foundation internals.
+- Preserve visible `:focus-visible`, disabled, and reduced-motion states.
+- Keep `src/styles/foundation/` and `src/lib/` framework-agnostic.
+- Keep product-specific styles, copy, assets, and components out of the foundation.
+- Do not edit generated files by hand.
+- Run `npm run check` and `npm run build` after material changes.
