@@ -7,4 +7,5 @@
 - Keep `src/styles/foundation/` and `src/lib/` framework-agnostic.
 - Keep product-specific styles, copy, assets, and components out of the foundation.
 - Do not edit generated files by hand.
+- Put source fonts in `src/assets/fonts/source/` and configure faces in `frontend-kit.config.mjs`.
 - Run `npm run check` and `npm run build` after material changes.
