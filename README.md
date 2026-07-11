@@ -34,3 +34,7 @@ Explicit face metadata in `frontend-kit.config.mjs` is the reliable option. File
 Place source images in `src/assets/images/source/` and run `npm run assets:images`. Configuration controls original copying, WebP/AVIF output, quality, and effort. See `docs/images.md`.
 
 `npm run check` runs JavaScript/TypeScript linting, SCSS linting, token-boundary checks, tests, and TypeScript checking. See `docs/quality-gates.md`.
+
+## Framework presets
+
+Thin React TypeScript and Vue TypeScript workspaces reuse the same styles, tokens, public assets, and asset CLI tools without copying foundation code. Run `npm run check:presets` or `npm run build:presets`; see `docs/presets.md` for individual development commands.

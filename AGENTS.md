@@ -9,4 +9,5 @@
 - Do not edit generated files by hand.
 - Put source fonts in `src/assets/fonts/source/` and configure faces in `frontend-kit.config.mjs`.
 - Put source images in `src/assets/images/source/`; never rewrite HTML from an asset script.
+- Keep React/Vue components and adapters inside their preset workspace.
 - Run `npm run check` and `npm run build` after material changes.
