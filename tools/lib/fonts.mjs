@@ -1,10 +1,13 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { readFile, readdir, rename, stat, writeFile, mkdir, unlink } from 'node:fs/promises';
+import { readFile, readdir, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 import { createFont } from 'fonteditor-core';
 import ttf2woff from 'ttf2woff';
 import ttf2woff2 from 'ttf2woff2';
+
+import { compareText, writeAtomicIfChanged } from './files.mjs';
+
+export { getMtime, writeAtomicIfChanged } from './files.mjs';
 
 const SOURCE_FORMATS = new Set(['.ttf', '.otf']);
 const OUTPUT_FORMATS = new Set(['woff2', 'woff']);
@@ -31,11 +34,6 @@ const STYLE_MARKERS = new Map([
   ['italic', 'italic'],
   ['oblique', 'oblique'],
 ]);
-
-function compareText(left, right) {
-  if (left === right) return 0;
-  return left < right ? -1 : 1;
-}
 
 function splitFilename(filename) {
   const extension = path.extname(filename);
@@ -222,39 +220,6 @@ export function convertTtfToWoff2(ttfBuffer) {
   return toBuffer(ttf2woff2(ttfBuffer));
 }
 
-function sha256(buffer) {
-  return createHash('sha256').update(buffer).digest('hex');
-}
-
-export async function writeAtomicIfChanged(targetPath, content) {
-  const buffer = Buffer.isBuffer(content) ? content : Buffer.from(content);
-  await mkdir(path.dirname(targetPath), { recursive: true });
-
-  try {
-    const existing = await readFile(targetPath);
-    if (existing.length === buffer.length && sha256(existing) === sha256(buffer)) {
-      return false;
-    }
-  } catch (error) {
-    if (error?.code !== 'ENOENT') throw error;
-  }
-
-  const temporaryPath = path.join(
-    path.dirname(targetPath),
-    `.tmp-${path.basename(targetPath)}-${randomUUID()}`,
-  );
-
-  try {
-    await writeFile(temporaryPath, buffer);
-    await rename(temporaryPath, targetPath);
-  } catch (error) {
-    await unlink(temporaryPath).catch(() => undefined);
-    throw error;
-  }
-
-  return true;
-}
-
 function escapeScssString(value) {
   return value.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
 }
@@ -408,8 +373,4 @@ export async function runFontPipeline(config, options = {}) {
     unchangedFiles,
     warnings,
   };
-}
-
-export async function getMtime(pathname) {
-  return (await stat(pathname, { bigint: true })).mtimeNs;
 }

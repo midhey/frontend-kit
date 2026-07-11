@@ -4,3 +4,5 @@ dist/
 *.log
 public/fonts/*
 !public/fonts/.gitkeep
+public/images/*
+!public/images/.gitkeep

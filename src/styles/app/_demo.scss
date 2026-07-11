@@ -26,6 +26,7 @@
 
 .demo h1 {
   @include foundation.fluid(font-size, 38, 64);
+
   max-width: 14ch;
   line-height: 1.05;
   color: var(--color-text-strong);
@@ -170,7 +171,7 @@
   line-height: 1.25;
 }
 
-@media (max-width: 39.999rem) {
+@media (width < 40rem) {
   .demo__header {
     grid-template-columns: 1fr;
   }

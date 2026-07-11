@@ -28,3 +28,9 @@ npm run assets:fonts
 ```
 
 Explicit face metadata in `frontend-kit.config.mjs` is the reliable option. Filename inference is enabled for unconfigured files and recognises common weight and style suffixes. Generated webfonts are written to `public/fonts/`; generated `@font-face` rules are loaded automatically from `src/styles/generated/_fonts.scss`.
+
+## Images and quality gates
+
+Place source images in `src/assets/images/source/` and run `npm run assets:images`. Configuration controls original copying, WebP/AVIF output, quality, and effort. See `docs/images.md`.
+
+`npm run check` runs JavaScript/TypeScript linting, SCSS linting, token-boundary checks, tests, and TypeScript checking. See `docs/quality-gates.md`.
