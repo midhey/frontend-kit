@@ -5,7 +5,14 @@ import { createFont } from 'fonteditor-core';
 import ttf2woff from 'ttf2woff';
 import ttf2woff2 from 'ttf2woff2';
 
-import { compareText, writeAtomicIfChanged } from './files.mjs';
+import {
+  compareText,
+  pruneManagedFiles,
+  readAssetManifest,
+  sha256,
+  writeAssetManifest,
+  writeAtomicIfChanged,
+} from './files.mjs';
 
 export { getMtime, writeAtomicIfChanged } from './files.mjs';
 
@@ -13,6 +20,26 @@ const SOURCE_FORMATS = new Set(['.ttf', '.otf']);
 const OUTPUT_FORMATS = new Set(['woff2', 'woff']);
 const FONT_DISPLAY_VALUES = new Set(['auto', 'block', 'swap', 'fallback', 'optional']);
 const STYLE_VALUES = new Set(['normal', 'italic', 'oblique']);
+const RESERVED_FONT_FAMILIES = new Set([
+  'cursive',
+  'emoji',
+  'fangsong',
+  'fantasy',
+  'inherit',
+  'initial',
+  'math',
+  'monospace',
+  'revert',
+  'revert-layer',
+  'sans-serif',
+  'serif',
+  'system-ui',
+  'ui-monospace',
+  'ui-rounded',
+  'ui-sans-serif',
+  'ui-serif',
+  'unset',
+]);
 const FORMAT_ORDER = new Map([
   ['woff2', 0],
   ['woff', 1],
@@ -143,9 +170,17 @@ export function normalizeFontConfig(rawConfig, rootDir) {
       throw new Error(`fonts.${key} должен быть непустой строкой.`);
     }
   }
+  if (typeof raw.manifest !== 'string' || !raw.manifest.trim()) {
+    throw new Error('fonts.manifest должен быть непустой строкой.');
+  }
 
-  if (typeof raw.publicPath !== 'string' || !raw.publicPath.startsWith('/')) {
-    throw new Error('fonts.publicPath должен начинаться с /.');
+  if (
+    typeof raw.publicPath !== 'string' ||
+    !raw.publicPath.trim() ||
+    /[\\?#]/u.test(raw.publicPath) ||
+    /^[a-z][a-z\d+.-]*:/iu.test(raw.publicPath)
+  ) {
+    throw new Error('fonts.publicPath должен быть локальным URL-префиксом без query/hash.');
   }
 
   if (!Array.isArray(raw.formats) || raw.formats.length === 0) {
@@ -172,6 +207,7 @@ export function normalizeFontConfig(rawConfig, rootDir) {
     sourceDir: path.resolve(rootDir, raw.sourceDir),
     outputDir: path.resolve(rootDir, raw.outputDir),
     stylesheet: path.resolve(rootDir, raw.stylesheet),
+    manifest: path.resolve(rootDir, raw.manifest),
     publicPath: raw.publicPath.replace(/\/+$/, ''),
     formats,
     fontDisplay: raw.fontDisplay,
@@ -224,6 +260,12 @@ function escapeScssString(value) {
   return value.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
 }
 
+function renderFontFamily(family) {
+  const isIdentifier = /^-?[_a-z][-_a-z\d]*$/iu.test(family);
+  if (isIdentifier && !RESERVED_FONT_FAMILIES.has(family.toLowerCase())) return family;
+  return `"${escapeScssString(family)}"`;
+}
+
 function faceComparator(left, right) {
   return (
     compareText(left.family, right.family) ||
@@ -244,7 +286,7 @@ export function renderFontStylesheet(faces, fontDisplay) {
       .map((output) => `url("${escapeScssString(output.url)}") format("${output.format}")`)
       .join(',\n    ');
 
-    return `@font-face {\n  font-family: "${escapeScssString(face.family)}";\n  src:\n    ${sources};\n  font-weight: ${face.weight};\n  font-style: ${face.style};\n  font-display: ${fontDisplay};\n}`;
+    return `@font-face {\n  font-family: ${renderFontFamily(face.family)};\n  src:\n    ${sources};\n  font-weight: ${face.weight};\n  font-style: ${face.style};\n  font-display: ${fontDisplay};\n}`;
   });
 
   return `${header}\n${rules.join('\n\n')}\n`;
@@ -306,11 +348,23 @@ export async function runFontPipeline(config, options = {}) {
   };
   const logger = options.logger ?? { info: () => undefined, warn: () => undefined };
   const { faces, sourceCount } = await collectFaces(config);
+  const previousFiles = await readAssetManifest(config.manifest);
+  const nextFiles = new Map();
 
   if (sourceCount === 0) {
+    await mkdir(config.outputDir, { recursive: true });
     await writeAtomicIfChanged(config.stylesheet, renderFontStylesheet([], config.fontDisplay));
+    const prunedFiles = await pruneManagedFiles(config.outputDir, previousFiles, nextFiles);
+    await writeAssetManifest(config.manifest, nextFiles);
     logger.info(`Каталог исходных шрифтов пуст: ${config.sourceDir}`);
-    return { sourceCount, faceCount: 0, writtenFiles: 0, unchangedFiles: 0, warnings: [] };
+    return {
+      sourceCount,
+      faceCount: 0,
+      writtenFiles: 0,
+      unchangedFiles: 0,
+      prunedFiles,
+      warnings: [],
+    };
   }
 
   if (faces.length === 0) {
@@ -341,6 +395,7 @@ export async function runFontPipeline(config, options = {}) {
         const outputFilename = `${face.basename}.${format}`;
         const outputPath = path.join(config.outputDir, outputFilename);
         const changed = await writeAtomicIfChanged(outputPath, outputBuffer);
+        nextFiles.set(outputFilename, sha256(outputBuffer));
         if (changed) writtenFiles += 1;
         else unchangedFiles += 1;
         outputs.push({
@@ -365,12 +420,15 @@ export async function runFontPipeline(config, options = {}) {
   const stylesheetChanged = await writeAtomicIfChanged(config.stylesheet, stylesheet);
   if (stylesheetChanged) writtenFiles += 1;
   else unchangedFiles += 1;
+  const prunedFiles = await pruneManagedFiles(config.outputDir, previousFiles, nextFiles);
+  await writeAssetManifest(config.manifest, nextFiles);
 
   return {
     sourceCount,
     faceCount: generatedFaces.length,
     writtenFiles,
     unchangedFiles,
+    prunedFiles,
     warnings,
   };
 }

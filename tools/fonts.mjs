@@ -29,7 +29,7 @@ async function main() {
   }
 
   console.log(
-    `Шрифты готовы: faces — ${result.faceCount}, записано — ${result.writtenFiles}, без изменений — ${result.unchangedFiles}.`,
+    `Шрифты готовы: faces — ${result.faceCount}, записано — ${result.writtenFiles}, без изменений — ${result.unchangedFiles}, удалено устаревших — ${result.prunedFiles}.`,
   );
 }
 

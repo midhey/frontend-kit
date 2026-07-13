@@ -3,7 +3,18 @@ import path from 'node:path';
 
 import sharp from 'sharp';
 
-import { compareText, isPathInside, writeAtomicIfChanged } from './files.mjs';
+import {
+  compareText,
+  isPathInside,
+  managedFileExists,
+  pruneManagedFiles,
+  readAssetManifest,
+  sha256,
+  writeAssetManifest,
+  writeAtomicIfChanged,
+} from './files.mjs';
+
+const IMAGE_PIPELINE_VERSION = 1;
 
 const COPY_EXTENSIONS = new Set([
   '.avif',
@@ -40,6 +51,9 @@ export function normalizeImageConfig(rawConfig, rootDir) {
       throw new Error(`images.${key} должен быть непустой строкой.`);
     }
   }
+  if (typeof raw.manifest !== 'string' || !raw.manifest.trim()) {
+    throw new Error('images.manifest должен быть непустой строкой.');
+  }
 
   if (!Array.isArray(raw.formats)) {
     throw new Error('images.formats должен быть массивом.');
@@ -69,6 +83,7 @@ export function normalizeImageConfig(rawConfig, rootDir) {
   return {
     sourceDir,
     outputDir,
+    manifest: path.resolve(rootDir, raw.manifest),
     formats,
     copyOriginals: raw.copyOriginals,
     quality: {
@@ -108,6 +123,27 @@ async function discoverFiles(directory, prefix = '') {
 function convertedRelativePath(relativePath, format) {
   const extension = path.extname(relativePath);
   return `${relativePath.slice(0, -extension.length)}.${format}`;
+}
+
+function toManifestPath(relativePath) {
+  return relativePath.split(path.sep).join('/');
+}
+
+function imageFingerprint(sourceDigest, format, config) {
+  const encoderVersion = sharp.versions.sharp ?? 'unknown';
+  const libvipsVersion = sharp.versions.vips ?? 'unknown';
+  return sha256(
+    [
+      `pipeline:${IMAGE_PIPELINE_VERSION}`,
+      `sharp:${encoderVersion}`,
+      `libvips:${libvipsVersion}`,
+      `source:${sourceDigest}`,
+      `format:${format}`,
+      `quality:${config.quality[format]}`,
+      `effort:${config.effort[format]}`,
+      'autoOrient:true',
+    ].join('\n'),
+  );
 }
 
 function assertNoOutputCollisions(files, config) {
@@ -162,12 +198,9 @@ export async function runImagePipeline(config, options = {}) {
     RASTER_EXTENSIONS.has(path.extname(file).toLowerCase()),
   );
   assertNoOutputCollisions(files, config);
-
-  if (files.length === 0) {
-    await mkdir(config.outputDir, { recursive: true });
-    logger.info(`Каталог исходных изображений пуст: ${config.sourceDir}`);
-    return { sourceCount: 0, rasterCount: 0, writtenFiles: 0, unchangedFiles: 0 };
-  }
+  await mkdir(config.outputDir, { recursive: true });
+  const previousFiles = await readAssetManifest(config.manifest);
+  const nextFiles = new Map();
 
   let writtenFiles = 0;
   let unchangedFiles = 0;
@@ -175,28 +208,55 @@ export async function runImagePipeline(config, options = {}) {
   for (const relativePath of files) {
     const sourcePath = path.join(config.sourceDir, relativePath);
     const sourceBuffer = await readFile(sourcePath);
+    const sourceDigest = sha256(sourceBuffer);
 
     if (config.copyOriginals) {
-      const changed = await writeAtomicIfChanged(
-        path.join(config.outputDir, relativePath),
-        sourceBuffer,
-      );
-      if (changed) writtenFiles += 1;
-      else unchangedFiles += 1;
+      const manifestPath = toManifestPath(relativePath);
+      const fingerprint = sha256(`copy:v1\nsource:${sourceDigest}`);
+      nextFiles.set(manifestPath, fingerprint);
+      if (
+        previousFiles.get(manifestPath) === fingerprint &&
+        (await managedFileExists(config.outputDir, manifestPath))
+      ) {
+        unchangedFiles += 1;
+      } else {
+        const changed = await writeAtomicIfChanged(
+          path.join(config.outputDir, relativePath),
+          sourceBuffer,
+        );
+        if (changed) writtenFiles += 1;
+        else unchangedFiles += 1;
+      }
     }
 
     if (!RASTER_EXTENSIONS.has(path.extname(relativePath).toLowerCase())) continue;
     for (const format of config.formats) {
+      const outputRelativePath = convertedRelativePath(relativePath, format);
+      const manifestPath = toManifestPath(outputRelativePath);
+      const fingerprint = imageFingerprint(sourceDigest, format, config);
+      nextFiles.set(manifestPath, fingerprint);
+      if (
+        previousFiles.get(manifestPath) === fingerprint &&
+        (await managedFileExists(config.outputDir, manifestPath))
+      ) {
+        unchangedFiles += 1;
+        continue;
+      }
+
       const outputBuffer = await converter(sourceBuffer, format, config);
       assertImageMagic(outputBuffer, format, `${relativePath} → ${format}`);
-      const outputPath = path.join(
-        config.outputDir,
-        convertedRelativePath(relativePath, format),
-      );
+      const outputPath = path.join(config.outputDir, outputRelativePath);
       const changed = await writeAtomicIfChanged(outputPath, outputBuffer);
       if (changed) writtenFiles += 1;
       else unchangedFiles += 1;
     }
+  }
+
+  const prunedFiles = await pruneManagedFiles(config.outputDir, previousFiles, nextFiles);
+  await writeAssetManifest(config.manifest, nextFiles);
+
+  if (files.length === 0) {
+    logger.info(`Каталог исходных изображений пуст: ${config.sourceDir}`);
   }
 
   return {
@@ -204,5 +264,6 @@ export async function runImagePipeline(config, options = {}) {
     rasterCount: rasterFiles.length,
     writtenFiles,
     unchangedFiles,
+    prunedFiles,
   };
 }

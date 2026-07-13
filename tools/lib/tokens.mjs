@@ -35,26 +35,35 @@ export function normalizeTokenConfig(rawConfig, rootDir) {
   if (!raw || typeof raw !== 'object') {
     throw new Error('В конфигурации отсутствует объект tokenCheck.');
   }
-  if (typeof raw.includeDir !== 'string' || !raw.includeDir.trim()) {
-    throw new Error('tokenCheck.includeDir должен быть непустой строкой.');
+  if (!Array.isArray(raw.includeDirs) || raw.includeDirs.length === 0) {
+    throw new Error('tokenCheck.includeDirs должен содержать хотя бы один каталог.');
   }
   if (!Array.isArray(raw.allowedDirs)) {
     throw new Error('tokenCheck.allowedDirs должен быть массивом.');
   }
 
-  const includeDir = path.resolve(rootDir, raw.includeDir);
+  const includeDirs = raw.includeDirs.map((directory, index) => {
+    if (typeof directory !== 'string' || !directory.trim()) {
+      throw new Error(`tokenCheck.includeDirs[${index}] должен быть непустой строкой.`);
+    }
+    return path.resolve(rootDir, directory);
+  });
   const allowedDirs = raw.allowedDirs.map((directory, index) => {
     if (typeof directory !== 'string' || !directory.trim()) {
       throw new Error(`tokenCheck.allowedDirs[${index}] должен быть непустой строкой.`);
     }
     const resolved = path.resolve(rootDir, directory);
-    if (resolved !== includeDir && !isPathInside(includeDir, resolved)) {
-      throw new Error(`Разрешённый каталог находится вне includeDir: ${directory}`);
+    if (
+      !includeDirs.some(
+        (includeDir) => resolved === includeDir || isPathInside(includeDir, resolved),
+      )
+    ) {
+      throw new Error(`Разрешённый каталог находится вне includeDirs: ${directory}`);
     }
     return resolved;
   });
 
-  return { includeDir, allowedDirs };
+  return { includeDirs, allowedDirs };
 }
 
 function isAllowed(filePath, allowedDirs) {
@@ -77,7 +86,11 @@ function collectMatches(value, node, filePath) {
 }
 
 export async function findTokenViolations(config) {
-  const files = await discoverScssFiles(config.includeDir);
+  const files = (
+    await Promise.all(config.includeDirs.map((directory) => discoverScssFiles(directory)))
+  )
+    .flat()
+    .sort(compareText);
   const violations = [];
 
   for (const filePath of files) {

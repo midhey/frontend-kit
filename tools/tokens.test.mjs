@@ -13,17 +13,22 @@ test('token checker allows token/theme colors and reports application literals',
   await mkdir(path.join(root, 'styles/tokens'), { recursive: true });
   await mkdir(path.join(root, 'styles/themes'), { recursive: true });
   await mkdir(path.join(root, 'styles/app'), { recursive: true });
+  await mkdir(path.join(root, 'integrations/wordpress'), { recursive: true });
   await writeAtomicIfChanged(path.join(root, 'styles/tokens/_palette.scss'), ':root { --raw: #fff; }');
   await writeAtomicIfChanged(path.join(root, 'styles/themes/_dark.scss'), ':root { --bg: rgb(0 0 0); }');
   await writeAtomicIfChanged(
     path.join(root, 'styles/app/_card.scss'),
     '#face { color: #abcdef; background: rgba(0, 0, 0, 50%); }\n@include ring(hsl(0 0% 0%));',
   );
+  await writeAtomicIfChanged(
+    path.join(root, 'integrations/wordpress/_entry.scss'),
+    '.wordpress { border-color: #123456; }',
+  );
 
   const config = normalizeTokenConfig(
     {
       tokenCheck: {
-        includeDir: 'styles',
+        includeDirs: ['styles', 'integrations'],
         allowedDirs: ['styles/tokens', 'styles/themes'],
       },
     },
@@ -31,10 +36,10 @@ test('token checker allows token/theme colors and reports application literals',
   );
   const violations = await findTokenViolations(config);
 
-  assert.equal(violations.length, 3);
+  assert.equal(violations.length, 4);
   assert.deepEqual(
     violations.map((violation) => violation.value),
-    ['#abcdef', 'rgba(', 'hsl('],
+    ['#123456', '#abcdef', 'rgba(', 'hsl('],
   );
-  assert.ok(violations.every((violation) => violation.file.endsWith('_card.scss')));
+  assert.ok(violations.some((violation) => violation.file.endsWith('_entry.scss')));
 });

@@ -26,7 +26,7 @@ async function main() {
   }
 
   console.log(
-    `Изображения готовы: исходников — ${result.sourceCount}, raster — ${result.rasterCount}, записано — ${result.writtenFiles}, без изменений — ${result.unchangedFiles}.`,
+    `Изображения готовы: исходников — ${result.sourceCount}, raster — ${result.rasterCount}, записано — ${result.writtenFiles}, без изменений — ${result.unchangedFiles}, удалено устаревших — ${result.prunedFiles}.`,
   );
 }
 

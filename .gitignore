@@ -1,8 +1,10 @@
 node_modules/
 dist/
+.cache/
 .DS_Store
 *.log
 public/fonts/*
 !public/fonts/.gitkeep
 public/images/*
 !public/images/.gitkeep
+integrations/wordpress/public/

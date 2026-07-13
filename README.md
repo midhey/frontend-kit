@@ -17,6 +17,8 @@ npm run build
 npm run preview
 ```
 
+The Vanilla production build is written to `dist/vanilla/`; the separate output keeps `dist/wordpress/` intact when the commands are run in either order.
+
 See `docs/style-system.md` for the Sass boundary and `docs/tokens.md` for the runtime token model.
 
 ## Fonts
@@ -27,7 +29,7 @@ Place `.ttf` or `.otf` sources in `src/assets/fonts/source/`, then run:
 npm run assets:fonts
 ```
 
-Explicit face metadata in `frontend-kit.config.mjs` is the reliable option. Filename inference is enabled for unconfigured files and recognises common weight and style suffixes. Generated webfonts are written to `public/fonts/`; generated `@font-face` rules are loaded automatically from `src/styles/generated/_fonts.scss`.
+Explicit face metadata in `frontend-kit.config.mjs` is the reliable option. Filename inference is enabled for unconfigured files and recognises common weight and style suffixes. Generated webfonts are written to `public/fonts/`; generated `@font-face` rules are loaded automatically from `src/styles/generated/_fonts.scss`. The ignored asset manifest safely prunes only outputs managed by the font pipeline.
 
 ## Images and quality gates
 
@@ -38,3 +40,7 @@ Place source images in `src/assets/images/source/` and run `npm run assets:image
 ## Framework presets
 
 Thin React TypeScript and Vue TypeScript workspaces reuse the same styles, tokens, public assets, and asset CLI tools without copying foundation code. Run `npm run check:presets` or `npm run build:presets`; see `docs/presets.md` for individual development commands.
+
+## WordPress
+
+The optional WordPress mode generates a dedicated `dist/wordpress/manifest.json` and provides a WordPress 6.5+ PHP loader for production assets and the Vite development server. Run `npm run build:wordpress`; see `docs/wordpress.md` for theme integration.

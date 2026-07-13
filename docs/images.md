@@ -8,6 +8,7 @@ Configure `images` in `frontend-kit.config.mjs`:
 {
   sourceDir: 'src/assets/images/source',
   outputDir: 'public/images',
+  manifest: '.cache/assets/images.json',
   formats: ['webp', 'avif'],
   copyOriginals: true,
   quality: { webp: 80, avif: 50 },
@@ -15,4 +16,6 @@ Configure `images` in `frontend-kit.config.mjs`:
 }
 ```
 
-Run `npm run assets:images`. PNG and JPEG sources are auto-oriented and converted. PNG, JPEG, SVG, GIF, ICO, WebP, and AVIF originals can be copied. Outputs use atomic write-if-changed behavior, so an identical second run keeps file modification times intact.
+Run `npm run assets:images`. PNG and JPEG sources are auto-oriented and converted. PNG, JPEG, SVG, GIF, ICO, WebP, and AVIF originals can be copied.
+
+The ignored manifest records source and encoder fingerprints. An identical run skips Sharp before encoding and keeps output modification times intact. When a source or configured format is removed, the pipeline prunes only files recorded in its previous manifest; unrelated files in `public/images/` are left untouched.

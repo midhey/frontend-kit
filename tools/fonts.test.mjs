@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -7,9 +7,81 @@ import test from 'node:test';
 import {
   getMtime,
   inferFaceMetadata,
+  normalizeFontConfig,
   renderFontStylesheet,
+  runFontPipeline,
   writeAtomicIfChanged,
 } from './lib/fonts.mjs';
+
+test('font config accepts safe relative public paths for backend builds', () => {
+  const rawConfig = {
+    fonts: {
+      sourceDir: 'source',
+      outputDir: 'output',
+      stylesheet: 'generated/_fonts.scss',
+      manifest: 'cache/fonts.json',
+      publicPath: '../fonts/',
+      formats: ['woff2'],
+      fontDisplay: 'swap',
+      faces: [],
+      inferFromFilenames: true,
+    },
+  };
+
+  assert.equal(normalizeFontConfig(rawConfig, '/tmp/project').publicPath, '../fonts');
+  assert.throws(
+    () =>
+      normalizeFontConfig(
+        { ...rawConfig, fonts: { ...rawConfig.fonts, publicPath: 'https://example.com/fonts' } },
+        '/tmp/project',
+      ),
+    /локальным URL-префиксом/,
+  );
+});
+
+test('font pipeline prunes outputs removed from the source set', async (context) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'frontend-kit-font-pruning-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(path.join(root, 'source'));
+  await writeAtomicIfChanged(
+    path.join(root, 'source/Example-Regular.ttf'),
+    Buffer.from([0x00, 0x01, 0x00, 0x00, 0x01]),
+  );
+  const config = normalizeFontConfig(
+    {
+      fonts: {
+        sourceDir: 'source',
+        outputDir: 'output',
+        stylesheet: 'generated/_fonts.scss',
+        manifest: 'cache/fonts.json',
+        publicPath: '/fonts',
+        formats: ['woff2', 'woff'],
+        fontDisplay: 'swap',
+        faces: [],
+        inferFromFilenames: true,
+      },
+    },
+    root,
+  );
+
+  const first = await runFontPipeline(config, {
+    converters: {
+      woff: () => Buffer.from('wOFF-output'),
+      woff2: () => Buffer.from('wOF2-output'),
+    },
+  });
+  assert.equal(first.prunedFiles, 0);
+  await readFile(path.join(root, 'output/Example-Regular.woff'));
+  await readFile(path.join(root, 'output/Example-Regular.woff2'));
+
+  await rm(path.join(root, 'source/Example-Regular.ttf'));
+  const second = await runFontPipeline(config);
+  assert.equal(second.prunedFiles, 2);
+  await assert.rejects(readFile(path.join(root, 'output/Example-Regular.woff')), {
+    code: 'ENOENT',
+  });
+  assert.equal(await readFile(path.join(root, 'generated/_fonts.scss'), 'utf8'), '// Generated file. Do not edit.\n');
+});
 
 test('filename inference recognises family, weight and style markers', () => {
   assert.deepEqual(inferFaceMetadata('OpenSans-BoldItalic.ttf'), {
@@ -54,6 +126,13 @@ test('stylesheet output is deterministic and formats have a stable order', () =>
       first.indexOf('Example-Regular.woff") format'),
   );
   assert.ok(first.indexOf('font-weight: 400') < first.indexOf('font-weight: 700'));
+  assert.match(first, /font-family: Example;/);
+
+  const spacedFamily = renderFontStylesheet(
+    [{ ...regular, family: 'Open Sans' }],
+    'swap',
+  );
+  assert.match(spacedFamily, /font-family: "Open Sans";/);
 });
 
 test('atomic writer preserves an unchanged file and replaces changed content', async (context) => {

@@ -27,6 +27,7 @@ test('image pipeline preserves paths, converts formats and skips unchanged outpu
       images: {
         sourceDir: 'source',
         outputDir: 'output',
+        manifest: 'cache/images.json',
         formats: ['avif', 'webp'],
         copyOriginals: true,
         quality: { webp: 80, avif: 50 },
@@ -37,18 +38,27 @@ test('image pipeline preserves paths, converts formats and skips unchanged outpu
   );
 
   const first = await runImagePipeline(config);
-  const second = await runImagePipeline(config);
+  await import('./lib/files.mjs').then(({ writeAtomicIfChanged }) =>
+    writeAtomicIfChanged(path.join(root, 'output/manual-note.txt'), 'keep'),
+  );
+  const second = await runImagePipeline(config, {
+    converter: () => {
+      throw new Error('Sharp converter must not run for cached outputs.');
+    },
+  });
   assert.deepEqual(first, {
     sourceCount: 1,
     rasterCount: 1,
     writtenFiles: 3,
     unchangedFiles: 0,
+    prunedFiles: 0,
   });
   assert.deepEqual(second, {
     sourceCount: 1,
     rasterCount: 1,
     writtenFiles: 0,
     unchangedFiles: 3,
+    prunedFiles: 0,
   });
 
   assert.equal(
@@ -57,6 +67,19 @@ test('image pipeline preserves paths, converts formats and skips unchanged outpu
   );
   assertImageMagic(await readFile(path.join(root, 'output/nested/sample.webp')), 'webp');
   assertImageMagic(await readFile(path.join(root, 'output/nested/sample.avif')), 'avif');
+
+  await rm(path.join(sourceDir, 'sample.png'));
+  assert.deepEqual(await runImagePipeline(config), {
+    sourceCount: 0,
+    rasterCount: 0,
+    writtenFiles: 0,
+    unchangedFiles: 0,
+    prunedFiles: 3,
+  });
+  await assert.rejects(readFile(path.join(root, 'output/nested/sample.webp')), {
+    code: 'ENOENT',
+  });
+  assert.equal(await readFile(path.join(root, 'output/manual-note.txt'), 'utf8'), 'keep');
 });
 
 test('empty image source directory succeeds', async (context) => {
@@ -68,6 +91,7 @@ test('empty image source directory succeeds', async (context) => {
       images: {
         sourceDir: 'source',
         outputDir: 'output',
+        manifest: 'cache/images.json',
         formats: ['webp'],
         copyOriginals: false,
         quality: { webp: 80, avif: 50 },
@@ -82,6 +106,7 @@ test('empty image source directory succeeds', async (context) => {
     rasterCount: 0,
     writtenFiles: 0,
     unchangedFiles: 0,
+    prunedFiles: 0,
   });
 });
 
@@ -103,6 +128,7 @@ test('image pipeline rejects generated/original output collisions', async (conte
       images: {
         sourceDir: 'source',
         outputDir: 'output',
+        manifest: 'cache/images.json',
         formats: ['webp'],
         copyOriginals: true,
         quality: { webp: 80, avif: 50 },

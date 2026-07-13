@@ -3,6 +3,7 @@ export default {
     sourceDir: 'src/assets/fonts/source',
     outputDir: 'public/fonts',
     stylesheet: 'src/styles/generated/_fonts.scss',
+    manifest: '.cache/assets/fonts.json',
     publicPath: '/fonts',
     formats: ['woff2', 'woff'],
     fontDisplay: 'swap',
@@ -12,6 +13,7 @@ export default {
   images: {
     sourceDir: 'src/assets/images/source',
     outputDir: 'public/images',
+    manifest: '.cache/assets/images.json',
     formats: ['webp', 'avif'],
     copyOriginals: true,
     quality: {
@@ -24,7 +26,7 @@ export default {
     },
   },
   tokenCheck: {
-    includeDir: 'src/styles',
+    includeDirs: ['src/styles', 'integrations'],
     allowedDirs: ['src/styles/foundation/tokens', 'src/styles/themes'],
   },
 };

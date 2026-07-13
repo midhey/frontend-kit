@@ -17,5 +17,5 @@
     "noUncheckedIndexedAccess": true,
     "types": ["vite/client"]
   },
-  "include": ["src"]
+  "include": ["src", "integrations/wordpress/main.ts"]
 }

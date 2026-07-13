@@ -141,14 +141,24 @@
   position: fixed;
   z-index: 50;
   inset: 0;
-  display: grid;
-  place-items: center;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
   padding: var(--space-4);
-  background: var(--color-overlay);
+  color: var(--color-text);
+  background: transparent;
+  border: 0;
 }
 
-.demo-dialog[hidden] {
-  display: none;
+.demo-dialog[open] {
+  display: grid;
+  place-items: center;
+}
+
+.demo-dialog::backdrop {
+  background: var(--color-overlay);
 }
 
 .demo-dialog__surface {
